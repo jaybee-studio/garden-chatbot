@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker,{reply} from './worker.mjs';
+test('prices',()=>assert.match(reply('үнэ'),/70,000₮[\s\S]*900,000₮/));
+test('greeting',()=>assert.match(reply('сайн байна уу'),/тавтай морилно/));
+test('order',()=>assert.match(reply('ORDER'),/Захиалга илгээх/));
+test('demo',()=>assert.match(reply('DEMO'),/github.io/));
+test('payment',()=>assert.match(reply('төлбөр'),/баталгаажуулж/));
+test('verification',async()=>{let r=await worker.fetch(new Request('https://example.test/webhook?hub.mode=subscribe&hub.verify_token=ok&hub.challenge=abc'),{VERIFY_TOKEN:'ok'});assert.equal(await r.text(),'abc')});
+test('reject unsigned',async()=>{let r=await worker.fetch(new Request('https://example.test/webhook',{method:'POST',body:'{}'}),{META_APP_SECRET:'secret'});assert.equal(r.status,403)});
