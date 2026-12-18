@@ -1,5 +1,5 @@
 import { MENU, reply, intent, commentReply } from "./answers.mjs";
-import { messengerFlow, welcomeCover, welcomeCatalog } from "./messenger-flow.mjs";
+import { messengerFlow, welcomeCover, welcomeButtons } from "./messenger-flow.mjs";
 import { messengerCard } from "./messenger-cards.mjs";
 export { reply };
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
@@ -25,6 +25,22 @@ async function graphSend(env,id,message){
   console.warn(JSON.stringify({stage:"graph-send",status:response.status,code,subcode}));
   if(message.attachment && response.status===400 && code===100 && !subcode) return false;
   throw Error("Messenger HTTP "+response.status);
+}
+async function sendCatalog(env,storage,state,event,cards,fallback){
+  if(state.catalog?.key!==event.key) state.catalog={key:event.key,next:0};
+  for(let i=state.catalog.next;i<cards.length;i++){
+    let accepted=false;
+    try{accepted=await graphSend(env,event.id,cards[i]);}
+    catch(e){console.warn(JSON.stringify({stage:"catalog-card",exception:errorType(e)}));}
+    if(!accepted){
+      await graphSend(env,event.id,fallback);
+      state.catalog.next=cards.length;
+      await storage.put("state",state);
+      return;
+    }
+    state.catalog.next=i+1;
+    await storage.put("state",state);
+  }
 }
 async function send(env,id,text,menu=true,input){
   const attachment=env.MESSENGER_CARDS_ENABLED==="true" && input ? messengerCard(input) : null;
@@ -178,19 +194,12 @@ export class BotSession {
               s.welcome.cover=true;
               await this.storage.put("state",s);
             }
-            if(!s.welcome.greeting){
-              await graphSend(this.env,d.id,{text:result.message.text});
-              s.welcome.greeting=true;
-              await this.storage.put("state",s);
-            }
-            try{
-              if(!await graphSend(this.env,d.id,welcomeCatalog())){
-                await graphSend(this.env,d.id,{text:reply("үнэ"),quick_replies:result.message.quick_replies});
-              }
-            }catch(e){
-              console.warn(JSON.stringify({stage:"welcome-catalog",exception:errorType(e)}));
-              await graphSend(this.env,d.id,{text:"Та юу үзэх вэ?",quick_replies:result.message.quick_replies});
-            }
+            let accepted=false;
+            try{accepted=await graphSend(this.env,d.id,welcomeButtons());}
+            catch(e){if(e?.message!=="Messenger HTTP 400") throw e;}
+            if(!accepted) await graphSend(this.env,d.id,result.message);
+          }else if(result.cards){
+            await sendCatalog(this.env,this.storage,s,d,result.cards,result.fallback);
           }else if(!await graphSend(this.env,d.id,result.message)) await graphSend(this.env,d.id,result.fallback);
           s.flow=result.flow;
         }

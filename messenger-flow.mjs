@@ -6,7 +6,7 @@ const url=SITE+'#packages';
 const quick=(title,payload)=>({content_type:'text',title,payload});
 const post=(title,payload)=>({type:'postback',title,payload});
 const web=(title,url)=>({type:'web_url',title,url});
-const menu=[quick('Багц үзэх','PRICE'),quick('Жишээ үзэх','DEMO'),quick('Захиалах','ORDER')];
+const menu=[quick('Багц үзэх','PRICE'),quick('Жишээ үзэх','DEMO'),quick('Захиалга өгөх','ORDER')];
 const gifts=[quick('Хайртай хүндээ','GIFT_LOVE'),quick('Төрсөн өдөрт','GIFT_BIRTHDAY'),quick('Ойн өдөрт','GIFT_ANNIVERSARY'),quick('Бусад','GIFT_OTHER')];
 const giftText=['хайртай хүндээ','төрсөн өдөрт','ойн өдөрт','бусад'];
 const plans=[
@@ -19,11 +19,18 @@ export const persistentMenu={persistent_menu:[{locale:'default',composer_input_d
 ]}]};
 const text=(value,quick_replies)=>({text:value,...(quick_replies?{quick_replies}:{})});
 const welcome=()=>text('Сайн байна уу? 🌸 Дурсамжийн цэцэрлэгт тавтай морил.\nХайртай хүндээ зураг, захидлаа цахим цомог эсвэл 3D цэцэрлэг болгож бэлэглээрэй.\nТа юу үзэх вэ?',menu);
+export const welcomeButtons=()=>({attachment:{type:'template',payload:{
+  template_type:'button',
+  text:welcome().text,
+  buttons:menu.map(({title,payload})=>post(title,payload))
+}}});
 const choose=()=>text('Ямар багц захиалах вэ?',plans.map(p=>quick(p.label,'BUY_'+p.id)));
 const gift=()=>text('Хэнд зориулсан бэ?',gifts);
 const carousel=(items,buttons)=>({attachment:{type:'template',payload:{template_type:'generic',image_aspect_ratio:'horizontal',elements:items.map(p=>({title:p.label+' · '+p.price,subtitle:p.sub,image_url:assets+p.image+'.jpg',buttons:buttons(p)}))}}});
-const catalog=()=>carousel(plans,p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]);
-export const welcomeCatalog=()=>({...catalog(),quick_replies:menu});
+export const catalogCards=()=>plans.map((plan,index)=>({
+  ...carousel([plan],p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]),
+  ...(index===plans.length-1?{quick_replies:menu}:{})
+}));
 const example=p=>carousel([p],p=>[web('Жишээг нээх',p.demo),post('Захиалах','BUY_'+p.id)]);
 const checkout=p=>({attachment:{type:'template',payload:{template_type:'button',text:'Баярлалаа ❤️ '+p.label+' сонголоо. Сайт дээр зураг, захидлаа оруулаад үргэлжлүүлээрэй. Асуудал гарвал энд бичээрэй.',buttons:[web('Сайтаар захиалах',url)]}}});
 const tid=(t,id)=>t===id.toLowerCase();
@@ -46,7 +53,7 @@ export function messengerFlow(input,previous,now=Date.now()){
   if(intent(t)==='human') return null;
   if(/захиал|^order$|zahial/.test(t)) return out(choose(),next('package'));
   if(/жишээ|үзэх|^demo$|uzeh/.test(t)&&!/^багц үзэх$/.test(t)) return out(text('Цахим цомог, 3D бэлгийн ажилладаг жишээг эндээс үзээрэй: '+url,menu));
-  if(/үнэ|хэд вэ|хэдэн төгрөг|^багц$|^багц үзэх$|^price$/.test(t)||intent(t)==='price') return out(catalog(),state,text('Цахим цомог 7,900₮ · 3D цэцэрлэг 39,900₮-өөс · 3D музей 79,900₮. '+url,menu));
+  if(/үнэ|хэд вэ|хэдэн төгрөг|^багц$|^багц үзэх$|^price$/.test(t)||intent(t)==='price') return {...out(null,state,text('Цахим цомог 7,900₮ · 3D цэцэрлэг 39,900₮-өөс · 3D музей 79,900₮. '+url,menu)),cards:catalogCards()};
   const direct=plans.find(p=>({album:'ALBUM',garden:'GARDEN',museum:'MUSEUM'})[intent(t)]===p.id);
   if(direct) return out(carousel([direct],p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]),state,text(reply(input),menu));
   if(intent(t)==='hello') return out(welcome(),null);
