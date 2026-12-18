@@ -90,9 +90,15 @@ test('custom Messenger route produces cards or falls back to text on rejected ca
     assert.equal(sent[0].attachment.payload.elements.length,3);
     assert.match(sent[1].text,/39,900₮/);
     await s.run({action:'message',id:'99',key:'2',input:'Hi'});
-    assert.match(sent[2].text,/тавтай морил/);
+    assert.equal(sent[2].attachment.type,'image');
+    assert.match(sent[2].attachment.payload.url,/welcome-cover\.jpg$/);
+    assert.match(sent[3].text,/тавтай морил/);
+    assert.equal(sent[4].attachment.payload.elements.length,3);
+    assert.deepEqual(sent[4].quick_replies.map(x=>x.title),['Багц үзэх','Жишээ үзэх','Захиалах']);
+    await s.run({action:'message',id:'99',key:'2',input:'Hi'});
+    assert.equal(sent.length,5);
     await s.run({action:'message',id:'99',key:'3',input:'санал хүсэлт'});
-    assert.match(sent[3].attachment.payload.elements[0].title,/Тусламж/);
+    assert.match(sent[5].attachment.payload.elements[0].title,/Тусламж/);
   } finally {globalThis.fetch=orig;}
 });
 
@@ -111,9 +117,32 @@ test('three choices, three package cards and two-step order',async()=>{
   const end=messengerFlow('GIFT_BIRTHDAY',step2.flow);
   assert.equal(end.flow,null);
   assert.match(end.message.attachment.payload.text,/3D музей сонголоо/);
+  assert.equal(end.message.attachment.payload.buttons[0].title,'Сайтаар захиалах');
   assert.equal(end.message.attachment.payload.buttons[0].url,'https://dursamj.online/#packages');
   assert.ok(!JSON.stringify(end.flow).includes('BIRTHDAY'));
   assert.equal(messengerFlow('GIFT_LOVE',step2.flow,Date.now()+31*60000).flow.stage,'package');
   assert.equal(persistentMenu.persistent_menu[0].call_to_actions.length,4);
   assert.match(messengerFlow('шилжүүлж болох уу').message.text,/төлбөрийн заавр/);
+});
+
+test('welcome still sends greeting and choices when media uploads fail',async()=>{
+  const orig=globalThis.fetch;
+  const sent=[];
+  globalThis.fetch=async(url,o)=>{
+    const msg=JSON.parse(o.body).message;
+    sent.push(msg);
+    return msg.attachment
+      ? Response.json({error:{code:100,error_subcode:42}},{status:400})
+      : Response.json({message_id:'mock'});
+  };
+  try{
+    const mem=new Map();
+    const env={META_GRAPH_VERSION:'v26.0',META_PAGE_ACCESS_TOKEN:'mock',META_PAGE_ID:'123',MESSENGER_CARDS_ENABLED:'true'};
+    const s=new BotSession({storage:{get:k=>mem.get(k),put:(k,v)=>mem.set(k,v),setAlarm:()=>{}}},env);
+    await s.run({action:'message',id:'99',key:'welcome',input:'GET_STARTED'});
+    assert.equal(sent[0].attachment.type,'image');
+    assert.match(sent[1].text,/тавтай морил/);
+    assert.equal(sent[2].attachment.type,'template');
+    assert.equal(sent[3].quick_replies.length,3);
+  }finally{globalThis.fetch=orig;}
 });

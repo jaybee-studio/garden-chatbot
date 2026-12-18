@@ -1,6 +1,7 @@
 import { intent, normalize, reply, SITE } from './answers.mjs';
 
 const assets='https://garden-chatbot.jakj8334.workers.dev/cards/';
+export const welcomeCover={attachment:{type:'image',payload:{url:assets+'welcome-cover.jpg'}}};
 const url=SITE+'#packages';
 const quick=(title,payload)=>({content_type:'text',title,payload});
 const post=(title,payload)=>({type:'postback',title,payload});
@@ -22,8 +23,9 @@ const choose=()=>text('Ямар багц захиалах вэ?',plans.map(p=>qu
 const gift=()=>text('Хэнд зориулсан бэ?',gifts);
 const carousel=(items,buttons)=>({attachment:{type:'template',payload:{template_type:'generic',image_aspect_ratio:'horizontal',elements:items.map(p=>({title:p.label+' · '+p.price,subtitle:p.sub,image_url:assets+p.image+'.jpg',buttons:buttons(p)}))}}});
 const catalog=()=>carousel(plans,p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]);
+export const welcomeCatalog=()=>({...catalog(),quick_replies:menu});
 const example=p=>carousel([p],p=>[web('Жишээг нээх',p.demo),post('Захиалах','BUY_'+p.id)]);
-const checkout=p=>({attachment:{type:'template',payload:{template_type:'button',text:'Баярлалаа ❤️ '+p.label+' сонголоо. Сайт дээр зураг, захидлаа оруулаад үргэлжлүүлээрэй. Асуудал гарвал энд бичээрэй.',buttons:[web('Үргэлжлүүлэх',url)]}}});
+const checkout=p=>({attachment:{type:'template',payload:{template_type:'button',text:'Баярлалаа ❤️ '+p.label+' сонголоо. Сайт дээр зураг, захидлаа оруулаад үргэлжлүүлээрэй. Асуудал гарвал энд бичээрэй.',buttons:[web('Сайтаар захиалах',url)]}}});
 const tid=(t,id)=>t===id.toLowerCase();
 export function messengerFlow(input,previous,now=Date.now()){
   const t=normalize(input);

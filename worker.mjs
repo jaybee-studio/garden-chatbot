@@ -1,5 +1,5 @@
 import { MENU, reply, intent, commentReply } from "./answers.mjs";
-import { messengerFlow } from "./messenger-flow.mjs";
+import { messengerFlow, welcomeCover, welcomeCatalog } from "./messenger-flow.mjs";
 import { messengerCard } from "./messenger-cards.mjs";
 export { reply };
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
@@ -169,7 +169,29 @@ export class BotSession {
       }else if(this.env.MESSENGER_CARDS_ENABLED==="true"){
         const result=messengerFlow(d.input,s.flow);
         if(result){
-          if(!await graphSend(this.env,d.id,result.message)) await graphSend(this.env,d.id,result.fallback);
+          if(intent(d.input)==="hello"){
+            // Keep a retry from repeating already accepted pieces of the welcome.
+            if(s.welcome?.key!==d.key) s.welcome={key:d.key};
+            if(!s.welcome.cover){
+              try{ await graphSend(this.env,d.id,welcomeCover); }
+              catch(e){ console.warn(JSON.stringify({stage:"welcome-cover",exception:errorType(e)})); }
+              s.welcome.cover=true;
+              await this.storage.put("state",s);
+            }
+            if(!s.welcome.greeting){
+              await graphSend(this.env,d.id,{text:result.message.text});
+              s.welcome.greeting=true;
+              await this.storage.put("state",s);
+            }
+            try{
+              if(!await graphSend(this.env,d.id,welcomeCatalog())){
+                await graphSend(this.env,d.id,{text:reply("үнэ"),quick_replies:result.message.quick_replies});
+              }
+            }catch(e){
+              console.warn(JSON.stringify({stage:"welcome-catalog",exception:errorType(e)}));
+              await graphSend(this.env,d.id,{text:"Та юу үзэх вэ?",quick_replies:result.message.quick_replies});
+            }
+          }else if(!await graphSend(this.env,d.id,result.message)) await graphSend(this.env,d.id,result.fallback);
           s.flow=result.flow;
         }
       }else await send(this.env,d.id,reply(d.input),true,d.input);
