@@ -23,7 +23,7 @@ const gift=()=>text('Хэнд зориулсан бэ?',gifts);
 const carousel=(items,buttons)=>({attachment:{type:'template',payload:{template_type:'generic',image_aspect_ratio:'horizontal',elements:items.map(p=>({title:p.label+' · '+p.price,subtitle:p.sub,image_url:assets+p.image+'.jpg',buttons:buttons(p)}))}}});
 const catalog=()=>carousel(plans,p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]);
 const example=p=>carousel([p],p=>[web('Жишээг нээх',p.demo),post('Захиалах','BUY_'+p.id)]);
-const checkout=p=>({attachment:{type:'template',payload:{template_type:'button',text:'Баярлалаа ❤️ '+p.label+' сонголоо. Сайт дээр зураг, захидлаа оруулаад үргэлжлүүлээрэй. Асуудал гарвал энд бичээрэй.',buttons:[web('Захиалгаа үргэлжлүүлэх',url)]}}});
+const checkout=p=>({attachment:{type:'template',payload:{template_type:'button',text:'Баярлалаа ❤️ '+p.label+' сонголоо. Сайт дээр зураг, захидлаа оруулаад үргэлжлүүлээрэй. Асуудал гарвал энд бичээрэй.',buttons:[web('Үргэлжлүүлэх',url)]}}});
 const tid=(t,id)=>t===id.toLowerCase();
 export function messengerFlow(input,previous,now=Date.now()){
   const t=normalize(input);

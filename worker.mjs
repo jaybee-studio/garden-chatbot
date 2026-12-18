@@ -15,7 +15,7 @@ async function graphSend(env,id,message){
   const response=await fetch("https://graph.facebook.com/"+version+"/"+encodeURIComponent(env.META_PAGE_ID)+"/messages",{
     method:"POST",headers:{"Authorization":"Bearer "+env.META_PAGE_ACCESS_TOKEN,"Content-Type":"application/json"},
     signal:AbortSignal.timeout(5000),body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message})});
-  if(response.ok) return true;
+  if(response.ok) {console.info("Messenger response accepted"); return true;}
   const detail=(await response.json().catch(()=>null))?.error;
   const code=Number.isInteger(detail?.code) ? detail.code : 0;
   const subcode=Number.isInteger(detail?.error_subcode) ? detail.error_subcode : 0;
@@ -47,13 +47,14 @@ export default {async fetch(request,env,ctx){
   }
   if(request.method!=="POST") return json({ok:false},405);
   const raw=await request.arrayBuffer();
-  if(!(await signed(raw,request.headers.get("X-Hub-Signature-256"),env.META_APP_SECRET))) return json({ok:false},403);
+  if(!(await signed(raw,request.headers.get("X-Hub-Signature-256"),env.META_APP_SECRET))) {console.warn("webhook signature rejected"); return json({ok:false},403);}
   let event;try{event=JSON.parse(new TextDecoder().decode(raw))}catch{return json({ok:false},400)}
   if(event.object!=="page") return json({ok:true});
   const seen=new Set();
   if(!env.SESSIONS) return json({ok:false},503);
   for(const entry of event.entry||[]){
-    if(String(entry.id)!==String(env.META_PAGE_ID)) continue;
+    if(String(entry.id)!==String(env.META_PAGE_ID)) {console.info("webhook passed signature; page not handled"); continue;}
+    if(entry.messaging?.length) console.info("webhook passed signature; message event on configured page");
     if(env.COMMENTS_ENABLED==="true") for(const change of entry.changes||[]) {
       const v=change.value;
       if(change.field!=="feed" || v?.item!=="comment" || v.verb!=="add" || !v.from?.id || String(v.from.id)===String(env.META_PAGE_ID)) continue;
