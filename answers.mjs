@@ -8,19 +8,20 @@ export const normalize = input => String(input ?? "").normalize("NFKC").toLowerC
 const prices = "Бидний түүх — 7,900₮ (цахим цомог)\nНандин дурсамж — 39,900₮\nХайрын музей — 79,900₮\nМөнхийн цэцэрлэг — 149,900₮\n\nБагцуудаа харьцуулах: " + pack;
 export function intent(input) {
   const t = normalize(input);
-  if (/буцаалт|буцааж|давхар төл|мөнгө хасаг|алдаа|гомдол|ажилтан|админ|хүнтэй|хүсэлт|захиалг.{0,5}(шалгах|код|ирээгүй)|^human$|^help$|тусламж|refund|operator|ajiltan/.test(t)) return "human";
-  if (/бидний түүх|цахим цомог|album|tsomog/.test(t)) return "album";
+  if (/буцаалт|буцааж|давхар төл|мөнгө хасаг|алдаа|гомдол|ажилтан|админ|хүнтэй|хүсэлт|захиалг.{0,5}(шалгах|код|ирээгүй)|^human$|^help$|тусламж|туслаач|refund|operator|ajiltan|tuslamj/.test(t)) return "human";
+  if (/бидний түүх|цахим цомог|album|tsomog|bidnii tuuh/.test(t)) return "album";
   if (/мөнхийн цэцэрлэг|premium|премиум/.test(t)) return "premium";
   if (/хайрын (түүх|музей)|museum|музей/.test(t)) return "museum";
-  if (/нандин дурсамж/.test(t)) return "garden";
-  if (/үнэ|хэдэн төгрөг|багц|хэд вэ|\b(une|unee|price|hed ve)\b/.test(t)) return "price";
+  if (/нандин|nandin|3d цэцэрлэг|3d tsetserleg/.test(t)) return "garden";
+  if (/үнэ|хэдэн төгрөг|хэд вэ|\b(une|unee|price|hed ve|hed we|bagts|bagc)\b/.test(t)) return "price";
   if (/төлбөр|данс|qpay|payment|tolbor|и[ -]?баримт|ebarimt/.test(t)) return "payment";
   if (/хэзээ|хэд хоног|хэр удах|хэдийд|хүчинтэй/.test(t)) return "timing";
   if (/демо|жишээ|үзэх|\b(demo|uzeh)\b/.test(t)) return "demo";
   if (/захиал|\b(zahial|zahialah|order)\b/.test(t)) return "order";
+  if (/багц/.test(t)) return "price";
   if (/зураг|захидал|хөгжим|нууцлал|\b(zurag)\b/.test(t)) return "photos";
   if (/баярлалаа|thanks/.test(t)) return "thanks";
-  if (/^get_started$|^сайн\b|сайн байна уу|^сайн уу|^(hi|hello|sain uu|sain baina uu)[!. ]*$/.test(t)) return "hello";
+  if (/^get_started$|^сайн(?:[ .!?,]|$)|^(hi|hey|hello|sain uu|sain baina uu|snu)[!?. ]*$/.test(t)) return "hello";
   return "unknown";
 }
 export function reply(input) {

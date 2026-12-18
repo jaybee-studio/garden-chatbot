@@ -1,4 +1,6 @@
 import { MENU, reply, intent, commentReply } from "./answers.mjs";
+import { messengerFlow } from "./messenger-flow.mjs";
+import { messengerCard } from "./messenger-cards.mjs";
 export { reply };
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
 async function signed(body,signature,secret){
@@ -7,13 +9,24 @@ async function signed(body,signature,secret){
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   return crypto.subtle.verify("HMAC",key,bytes,body);
 }
-async function send(env,id,text,menu=true){
+async function graphSend(env,id,message){
   const version=env.META_GRAPH_VERSION;
   if(!/^v[0-9]+\.[0-9]+$/.test(version||"") || !env.META_PAGE_ACCESS_TOKEN || !env.META_PAGE_ID) throw Error("Configuration missing");
   const response=await fetch("https://graph.facebook.com/"+version+"/"+encodeURIComponent(env.META_PAGE_ID)+"/messages",{
     method:"POST",headers:{"Authorization":"Bearer "+env.META_PAGE_ACCESS_TOKEN,"Content-Type":"application/json"},
-    signal:AbortSignal.timeout(5000),body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message:{text,...(menu ? {quick_replies:MENU.map(x=>({content_type:"text",...x}))} : {})}})});
-  if(!response.ok) throw Error("Messenger HTTP "+response.status);
+    signal:AbortSignal.timeout(5000),body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message})});
+  if(response.ok) return true;
+  const detail=(await response.json().catch(()=>null))?.error;
+  const code=Number.isInteger(detail?.code) ? detail.code : 0;
+  const subcode=Number.isInteger(detail?.error_subcode) ? detail.error_subcode : 0;
+  console.warn(JSON.stringify({stage:"graph-send",status:response.status,code,subcode}));
+  if(message.attachment && response.status===400 && code===100 && !subcode) return false;
+  throw Error("Messenger HTTP "+response.status);
+}
+async function send(env,id,text,menu=true,input){
+  const attachment=env.MESSENGER_CARDS_ENABLED==="true" && input ? messengerCard(input) : null;
+  if(attachment && await graphSend(env,id,{attachment})) return;
+  await graphSend(env,id,{text,...(menu ? {quick_replies:MENU.map(x=>({content_type:"text",...x}))} : {})});
 }
 export default {async fetch(request,env,ctx){
   const url=new URL(request.url);
@@ -52,8 +65,8 @@ export default {async fetch(request,env,ctx){
       if(m.message?.is_echo || !/^\d{1,25}$/.test(String(m.sender?.id||"")) || String(m.sender.id)===String(env.META_PAGE_ID)) continue;
       const input=m.postback?.payload||m.message?.quick_reply?.payload||m.message?.text;
       if(!input) continue;
-      const mid=m.message?.mid||m.postback?.mid;
       const ts=messageTime(m.timestamp);
+      const mid=m.message?.mid||m.postback?.mid||(m.postback?.payload&&ts ? "postback:"+ts+":"+m.postback.payload : null);
       if(typeof input!=="string" || !mid || seen.has(mid) || !ts || Date.now()-ts>23*3600e3 || ts>Date.now()+300e3) continue;
       seen.add(mid);
       try{await session(env,"messenger:"+m.sender.id,{action:"message",id:String(m.sender.id),key:mid,input:input.slice(0,1000)})}
@@ -119,7 +132,7 @@ export class BotSession {
     if(!s.ticket){
       if(intent(d.input)==="human"){
         if(!this.env.TELEGRAM_TOKEN || !this.env.TELEGRAM_CHAT_ID || !this.env.TELEGRAM_OPERATORS || this.env.HANDOFF_ENABLED!=="true") {
-          await send(this.env,d.id,"Та асуултаа энэ хувийн чатад үлдээгээрэй. Төлбөрийн нууц код, картын мэдээлэл, хувийн зургаа бүү илгээгээрэй.",false);
+          await send(this.env,d.id,"Та асуултаа энэ хувийн чатад үлдээгээрэй. Төлбөрийн нууц код, картын мэдээлэл, хувийн зургаа бүү илгээгээрэй.",false,d.input);
         }else{
           const ticket=crypto.randomUUID().replace(/-/g,"").slice(0,10);
           const buttons=[[{text:"Хүлээн авах",callback_data:"take:"+d.id+":"+ticket},{text:"Дуусгах · бот асаах",callback_data:"done:"+d.id+":"+ticket}]];
@@ -136,7 +149,13 @@ export class BotSession {
             await send(this.env,d.id,"Автомат мэдэгдэл хүрсэнгүй. Асуултаа энэ хувийн чатад үлдээж болно.",false);
           }
         }
-      }else await send(this.env,d.id,reply(d.input));
+      }else if(this.env.MESSENGER_CARDS_ENABLED==="true"){
+        const result=messengerFlow(d.input,s.flow);
+        if(result){
+          if(!await graphSend(this.env,d.id,result.message)) await graphSend(this.env,d.id,result.fallback);
+          s.flow=result.flow;
+        }
+      }else await send(this.env,d.id,reply(d.input),true,d.input);
     }
     s.seen=[...s.seen,d.key].slice(-256);await this.storage.put("state",s);
   }

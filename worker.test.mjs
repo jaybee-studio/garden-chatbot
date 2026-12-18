@@ -48,3 +48,72 @@ test('signed timestamp formats reach only the intended Page session',async()=>{
   assert.equal(res.status,200);
   assert.deepEqual(captured,[['messenger:987','number'],['messenger:987','seconds'],['messenger:987','string']]);
 });
+
+test('the two exact Android test messages choose the right answers',()=>{
+  assert.match(reply('Багц хэд вэ'),/39,900₮/);
+  assert.match(reply('Hi'),/тавтай морилно/);
+  assert.match(reply('bagts hed we'),/39,900₮/);
+  assert.match(reply('захиалга өгөх'),/захиалг/i);
+  assert.match(reply('мөнгө хасагдсан, багц ирээгүй'),/ажилтантай/);
+});
+
+test('card assets are present and package tiles link only to Dursamj',async()=>{
+  const {messengerCard}=await import('./messenger-cards.mjs');
+  const {access}=await import('node:fs/promises');
+  for(const input of ['Багц хэд вэ','Хайрын музей','демо','Тусламж авах','Захиалах']) {
+    const rich=messengerCard(input);
+    assert.equal(rich.payload.template_type,'generic');
+    for(const item of rich.payload.elements){
+      assert.ok(item.title.length<=80 && item.subtitle.length<=80);
+      for(const button of item.buttons)assert.equal(new URL(button.url).origin,'https://dursamj.online');
+      if(item.image_url)await access(new URL('.'+new URL(item.image_url).pathname, new URL('./public/',import.meta.url)));
+    }
+  }
+  assert.equal(messengerCard('Hi'),null);
+});
+
+test('custom Messenger route produces cards or falls back to text on rejected card',async()=>{
+  const orig=globalThis.fetch;
+  const sent=[];
+  const mem=new Map();
+  globalThis.fetch=async(url,o)=>{
+    const msg=JSON.parse(o.body).message;
+    sent.push(msg);
+    return msg.attachment && sent.length===1
+      ? Response.json({error:{code:100}},{status:400})
+      : Response.json({message_id:'mock'});
+  };
+  try {
+    const env={META_GRAPH_VERSION:'v26.0',META_PAGE_ACCESS_TOKEN:'mock',META_PAGE_ID:'123',MESSENGER_CARDS_ENABLED:'true'};
+    const s=new BotSession({storage:{get:k=>mem.get(k),put:(k,v)=>mem.set(k,v),setAlarm:()=>{}}},env);
+    await s.run({action:'message',id:'99',key:'1',input:'Багц хэд вэ'});
+    assert.equal(sent[0].attachment.payload.elements.length,3);
+    assert.match(sent[1].text,/39,900₮/);
+    await s.run({action:'message',id:'99',key:'2',input:'Hi'});
+    assert.match(sent[2].text,/тавтай морил/);
+    await s.run({action:'message',id:'99',key:'3',input:'санал хүсэлт'});
+    assert.match(sent[3].attachment.payload.elements[0].title,/Тусламж/);
+  } finally {globalThis.fetch=orig;}
+});
+
+test('three choices, three package cards and two-step order',async()=>{
+  const {messengerFlow,persistentMenu}=await import('./messenger-flow.mjs');
+  assert.deepEqual(messengerFlow('Hi').message.quick_replies.map(x=>x.title),['Багц үзэх','Жишээ үзэх','Захиалах']);
+  const catalog=messengerFlow('Багц хэд вэ').message.attachment.payload.elements;
+  assert.equal(catalog.length,3);
+  assert.match(catalog[2].title,/79,900/);
+  assert.equal(catalog[2].buttons[0].payload,'BUY_MUSEUM');
+  const step1=messengerFlow('Захиалах');
+  assert.equal(step1.message.quick_replies.length,3);
+  const step2=messengerFlow('BUY_MUSEUM',step1.flow);
+  assert.equal(step2.message.quick_replies.length,4);
+  assert.equal(step2.flow.plan,'MUSEUM');
+  const end=messengerFlow('GIFT_BIRTHDAY',step2.flow);
+  assert.equal(end.flow,null);
+  assert.match(end.message.attachment.payload.text,/3D музей сонголоо/);
+  assert.equal(end.message.attachment.payload.buttons[0].url,'https://dursamj.online/#packages');
+  assert.ok(!JSON.stringify(end.flow).includes('BIRTHDAY'));
+  assert.equal(messengerFlow('GIFT_LOVE',step2.flow,Date.now()+31*60000).flow.stage,'package');
+  assert.equal(persistentMenu.persistent_menu[0].call_to_actions.length,4);
+  assert.match(messengerFlow('шилжүүлж болох уу').message.text,/төлбөрийн заавр/);
+});

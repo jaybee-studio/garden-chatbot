@@ -1,0 +1,33 @@
+{
+  "persistent_menu": [
+    {
+      "locale": "default",
+      "composer_input_disabled": false,
+      "call_to_actions": [
+        {
+          "type": "postback",
+          "title": "Үнэ хэд вэ?",
+          "payload": "PRICE"
+        },
+        {
+          "type": "postback",
+          "title": "Хэр удаан бэлэн болох вэ?",
+          "payload": "TIMING"
+        },
+        {
+          "type": "postback",
+          "title": "Төлбөрөө яаж төлөх вэ?",
+          "payload": "PAYMENT"
+        },
+        {
+          "type": "postback",
+          "title": "Жишээ үзэх",
+          "payload": "DEMO"
+        }
+      ]
+    }
+  ],
+  "get_started": {
+    "payload": "GET_STARTED"
+  }
+}
