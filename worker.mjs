@@ -1,22 +1,5 @@
-const SITE = "https://dursamj.online/";
-const PACKAGES = "🌷 Нандин дурсамж — 39,900₮\n🌹 Хайрын түүх — 79,900₮\n👑 Мөнхийн цэцэрлэг — 149,900₮";
-const MENU = [{title:"Багц, үнэ",payload:"PRICE"},{title:"Демо үзэх",payload:"DEMO"},{title:"Захиалах",payload:"ORDER"},{title:"Тусламж",payload:"HELP"}];
-export function reply(input) {
-  const t = String(input || "").normalize("NFKC").toLowerCase().trim();
-  if (/^(price)$|үнэ|багц|une|unee|price/.test(t)) return PACKAGES+"\n\nБүх загвартай танилцах: "+SITE;
-  if (/мөнхийн цэцэрлэг|premium|премиум|\bpro\b/.test(t)) return "Мөнхийн цэцэрлэг — 149,900₮. 100 хүртэл зураг, алтан 3D орчин, автомат аялал. "+SITE;
-  if (/хайрын түүх|standard|стандарт|basic|бэйсик/.test(t)) return "Хайрын түүх — 79,900₮. 50 хүртэл зураг, цэцэгт 3D орчин, улирал ба цаг хугацааны шугам. "+SITE;
-  if (/нандин дурсамж|lite|лайт/.test(t)) return "Нандин дурсамж — 39,900₮. 20 хүртэл зураг, нар жаргах 3D орчин, захидал, хугацааны тоолуур. "+SITE;
-  if (/^demo$|демо|жишээ|үзэх|demo|uzeh/.test(t)) return "Манай дурсамжийн цэцэрлэгээр зочлоорой. ♡\n"+SITE;
-  if (/^order$|захиал|zahial|order/.test(t)) return "Цэцэрлэгийн загвараа сонгоод «Захиалга илгээх» товчийг дараарай. Захиалгын мэдээллээ зөвхөн сайтаар дамжуулан илгээнэ үү.\n"+SITE;
-  if (/төлбөр|данс|payment|tolbor/.test(t)) return "Төлбөрийн мэдээллийг захиалгаа илгээсний дараа ажилтнаас баталгаажуулж авна уу. Баталгаагүй данс руу мөнгө шилжүүлэхгүй байхыг хүсье.";
-  if (/хугацаа|хэзээ|хэд хоног/.test(t)) return "Хүлээн авах хугацаа сонгосон багц, зураг болон нэмэлт хүсэлтээс шалтгаална. Захиалгын маягтад хүссэн огноогоо бичээрэй. "+SITE;
-  if (/зураг|захидал|хөгжим|огноо/.test(t)) return "Хамтдаа авхуулсан зургууд, анх танилцсан огноо, хайрын захидал зэрэг мэдээллээр цэцэрлэгээ бүтээлгэх боломжтой. Зураг, нууц мэдээллээ энэ чатад илгээх шаардлагагүй.";
-  if (/^help$|тусламж|ажилтан|хүнтэй/.test(t)) return "Асуух зүйлээ энэ чатад үлдээгээрэй. Ажилтан боломжтой үед хариулах болно. Захиалга: "+SITE;
-  if (/баярлалаа|thanks/.test(t)) return "Танд баярлалаа. Нандин дурсамж бүхэн тань үргэлж дэлгэрч байг! ♡";
-  if (/^get_started$|сайн|hello|hi$|sain/.test(t)) return "Сайн байна уу? 🌷 Дурсамжийн цэцэрлэгт хүрээлэнд тавтай морилно уу. Хайрын түүхээ амилуулж, нандин мөчүүдээ мөнхлөөрэй. Үйлчилгээний үнэ 39,900₮-өөс эхэлнэ.";
-  return "Танд туслахдаа баяртай байна. ♡ Доорх сонголтуудаас багц, үнэ, демо эсвэл захиалгын мэдээллээ үзээрэй.";
-}
+import { MENU, reply, intent, commentReply } from "./answers.mjs";
+export { reply };
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
 async function signed(body,signature,secret){
   if(!secret || !/^sha256=[a-f0-9]{64}$/.test(signature||"")) return false;
@@ -24,17 +7,25 @@ async function signed(body,signature,secret){
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   return crypto.subtle.verify("HMAC",key,bytes,body);
 }
-async function send(env,id,text){
+async function send(env,id,text,menu=true){
   const version=env.META_GRAPH_VERSION;
   if(!/^v[0-9]+\.[0-9]+$/.test(version||"") || !env.META_PAGE_ACCESS_TOKEN || !env.META_PAGE_ID) throw Error("Configuration missing");
   const response=await fetch("https://graph.facebook.com/"+version+"/"+encodeURIComponent(env.META_PAGE_ID)+"/messages",{
     method:"POST",headers:{"Authorization":"Bearer "+env.META_PAGE_ACCESS_TOKEN,"Content-Type":"application/json"},
-    body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message:{text,quick_replies:MENU.map(x=>({content_type:"text",...x}))}})});
+    body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message:{text,...(menu ? {quick_replies:MENU.map(x=>({content_type:"text",...x}))} : {})}})});
   if(!response.ok) throw Error("Messenger HTTP "+response.status);
 }
 export default {async fetch(request,env,ctx){
   const url=new URL(request.url);
   if(url.pathname==="/health" || url.pathname==="/") return json({ok:true,service:"garden-chatbot"});
+  if(url.pathname==="/telegram") {
+    if(request.method!=="POST" || !env.TELEGRAM_WEBHOOK_SECRET || request.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.TELEGRAM_WEBHOOK_SECRET || !env.SESSIONS) return json({ok:false},403);
+    let body;try{body=await request.json()}catch{return json({ok:false},400)}
+    const q=body.callback_query, m=q?.data?.match?.(/^(take|done):([0-9]{1,25}):([a-f0-9]{10})$/);
+    if(!m || String(q.message?.chat?.id)!==env.TELEGRAM_CHAT_ID || !(env.TELEGRAM_OPERATORS||"").split(",").map(s=>s.trim()).includes(String(q.from?.id))) return json({ok:true});
+    await session(env,"messenger:"+m[2],{action:m[1],ticket:m[3],callback:q.id});
+    return json({ok:true});
+  }
   if(url.pathname!=="/webhook") return json({ok:false},404);
   if(request.method==="GET"){
     const p=url.searchParams;
@@ -47,17 +38,101 @@ export default {async fetch(request,env,ctx){
   let event;try{event=JSON.parse(new TextDecoder().decode(raw))}catch{return json({ok:false},400)}
   if(event.object!=="page") return json({ok:true});
   const seen=new Set();
+  if(!env.SESSIONS) return json({ok:false},503);
   for(const entry of event.entry||[]){
     if(String(entry.id)!==String(env.META_PAGE_ID)) continue;
+    if(env.COMMENTS_ENABLED==="true") for(const change of entry.changes||[]) {
+      const v=change.value;
+      if(change.field!=="feed" || v?.item!=="comment" || v.verb!=="add" || !v.from?.id || String(v.from.id)===String(env.META_PAGE_ID)) continue;
+      if(!/^\d+(?:_\d+)?$/.test(v.comment_id||"") || v.parent_id!==v.post_id || !(env.COMMENT_POST_IDS||"").split(",").map(s=>s.trim()).includes(v.post_id)) continue;
+      const answer=commentReply(v.message);
+      if(answer) await session(env,"comment:"+v.comment_id,{action:"comment",id:v.comment_id,answer});
+    }
     for(const m of entry.messaging||[]){
-      if(m.message?.is_echo || !m.sender?.id || String(m.sender.id)===String(env.META_PAGE_ID)) continue;
+      if(m.message?.is_echo || !/^\d{1,25}$/.test(String(m.sender?.id||"")) || String(m.sender.id)===String(env.META_PAGE_ID)) continue;
       const input=m.postback?.payload||m.message?.quick_reply?.payload||m.message?.text;
       if(!input) continue;
       const mid=m.message?.mid||m.postback?.mid;
-      if(mid&&seen.has(mid)) continue;
-      if(mid)seen.add(mid);
-      try{await send(env,m.sender.id,reply(input))}catch(e){console.error("Messenger delivery failed",e.message);return json({ok:false},502)}
+      if(typeof input!=="string" || !mid || seen.has(mid) || !Number.isSafeInteger(m.timestamp) || Date.now()-m.timestamp>23*3600e3 || m.timestamp>Date.now()+300e3) continue;
+      seen.add(mid);
+      try{await session(env,"messenger:"+m.sender.id,{action:"message",id:String(m.sender.id),key:mid,input:input.slice(0,1000)})}
+      catch{console.error("Messenger delivery failed");return json({ok:false},502)}
     }
   }
   return new Response("EVENT_RECEIVED");
 }};
+
+
+async function session(env,key,body){
+  const r=await env.SESSIONS.get(env.SESSIONS.idFromName(key)).fetch("https://internal/action",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!r.ok) throw Error("Bot action failed");
+}
+async function telegram(env,method,data){
+  const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_TOKEN+"/"+method,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),
+    signal:AbortSignal.timeout(4500)});
+  return r.ok && (await r.json()).ok===true;
+}
+async function postComment(env,id,message){
+  if(!/^v[0-9]+\.[0-9]+$/.test(env.META_GRAPH_VERSION||"") || !env.META_PAGE_ACCESS_TOKEN) throw Error("Configuration missing");
+  const r=await fetch("https://graph.facebook.com/"+env.META_GRAPH_VERSION+"/"+encodeURIComponent(id)+"/comments",{
+    method:"POST",headers:{"Authorization":"Bearer "+env.META_PAGE_ACCESS_TOKEN,"Content-Type":"application/json"},
+    body:JSON.stringify({message}),signal:AbortSignal.timeout(5000)});
+  if(!r.ok) throw Error("Comment send failed");
+}
+export class BotSession {
+  constructor(state,env){this.storage=state.storage;this.env=env;this.queue=Promise.resolve()}
+  async fetch(req){
+    const data=await req.json();
+    const work=this.queue.then(()=>this.run(data));
+    this.queue=work.catch(()=>{});
+    try{await work;return json({ok:true})}catch{return json({ok:false},502)}
+  }
+  async alarm(){await this.storage.deleteAll()}
+  async run(d){
+    const s=await this.storage.get("state")||{seen:[],ticket:null};
+    await this.storage.setAlarm(Date.now()+30*86400e3);
+    if(d.action==="take"||d.action==="done"){
+      const matches=s.ticket===d.ticket;
+      if(matches&&d.action==="done"){
+        s.ticket=null;
+        await this.storage.put("state",s);
+      }
+      if(this.env.TELEGRAM_TOKEN) await telegram(this.env,"answerCallbackQuery",{
+        callback_query_id:d.callback,text:matches?(d.action==="done"?"Ботын автомат хариултыг сэргээв.":"Хүлээн авлаа. Бот түр зогссон."):"Энэ хүсэлт аль хэдийн хаагдсан."});
+      return;
+    }
+    if(d.action==="comment"){
+      if(s.posted) return;
+      await postComment(this.env,d.id,d.answer);
+      s.posted=true;
+      await this.storage.put("state",s);
+      return;
+    }
+    if(d.action!=="message"||s.seen.includes(d.key)) return;
+    if(!s.ticket){
+      if(intent(d.input)==="human"){
+        if(!this.env.TELEGRAM_TOKEN || !this.env.TELEGRAM_CHAT_ID || !this.env.TELEGRAM_OPERATORS || this.env.HANDOFF_ENABLED!=="true") {
+          await send(this.env,d.id,"Та асуултаа энэ хувийн чатад үлдээгээрэй. Төлбөрийн нууц код, картын мэдээлэл, хувийн зургаа бүү илгээгээрэй.",false);
+        }else{
+          const ticket=crypto.randomUUID().replace(/-/g,"").slice(0,10);
+          const buttons=[[{text:"Хүлээн авах",callback_data:"take:"+d.id+":"+ticket},{text:"Дуусгах · бот асаах",callback_data:"done:"+d.id+":"+ticket}]];
+          const ok=await telegram(this.env,"sendMessage",{
+            chat_id:this.env.TELEGRAM_CHAT_ID,
+            text:"Дурсамжийн цэцэрлэг · Messenger тусламж\nХүсэлт: "+ticket+"\nЯриаг пэйжийн Inbox-оос үргэлжлүүлнэ. Хувийн зурвасын агуулга энд дамжаагүй.",
+            reply_markup:{inline_keyboard:buttons}
+          }).catch(()=>false);
+          if(ok){
+            s.ticket=ticket;
+            await this.storage.put("state",s);
+            try{await send(this.env,d.id,"Тусламжийн хүсэлт дамжлаа. Дугаар: "+ticket+". Асуудлаа энэ хувийн чатад бичээрэй. Нууц код, картын мэдээлэл, хувийн зураг бүү илгээгээрэй.",false)}catch{}
+          }else{
+            await send(this.env,d.id,"Автомат мэдэгдэл хүрсэнгүй. Асуултаа энэ хувийн чатад үлдээж болно.",false);
+          }
+        }
+      }else await send(this.env,d.id,reply(d.input));
+    }
+    s.seen=[...s.seen,d.key].slice(-256);await this.storage.put("state",s);
+  }
+}
