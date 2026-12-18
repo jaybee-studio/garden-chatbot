@@ -87,7 +87,7 @@ test('custom Messenger route produces cards or falls back to text on rejected ca
     const env={META_GRAPH_VERSION:'v26.0',META_PAGE_ACCESS_TOKEN:'mock',META_PAGE_ID:'123',MESSENGER_CARDS_ENABLED:'true'};
     const s=new BotSession({storage:{get:k=>mem.get(k),put:(k,v)=>mem.set(k,v),setAlarm:()=>{}}},env);
     await s.run({action:'message',id:'99',key:'1',input:'Багц хэд вэ'});
-    assert.equal(sent[0].attachment.payload.elements.length,1);
+    assert.equal(sent[0].attachment.payload.elements.length,3);
     assert.match(sent[1].text,/39,900₮/);
     await s.run({action:'message',id:'99',key:'2',input:'Hi'});
     assert.equal(sent[2].attachment.type,'image');
@@ -100,17 +100,17 @@ test('custom Messenger route produces cards or falls back to text on rejected ca
     await s.run({action:'message',id:'99',key:'2',input:'Hi'});
     assert.equal(sent.length,4);
     await s.run({action:'message',id:'99',key:'price',input:'PRICE'});
-    assert.deepEqual(sent.slice(4,7).map(x=>x.attachment.payload.elements.length),[1,1,1]);
-    assert.deepEqual(sent[6].quick_replies.map(x=>x.title),['Багц үзэх','Жишээ үзэх','Захиалга өгөх']);
+    assert.deepEqual(sent[4].attachment.payload.elements.map(x=>x.title.split(' · ')[0]),['Цахим цомог','3D цэцэрлэг','3D музей']);
+    assert.equal(sent.length,5);
     await s.run({action:'message',id:'99',key:'3',input:'санал хүсэлт'});
-    assert.match(sent[7].attachment.payload.elements[0].title,/Тусламж/);
+    assert.match(sent[5].attachment.payload.elements[0].title,/Тусламж/);
   } finally {globalThis.fetch=orig;}
 });
 
 test('three choices, three package cards and two-step order',async()=>{
   const {messengerFlow,persistentMenu}=await import('./messenger-flow.mjs');
   assert.deepEqual(messengerFlow('Hi').message.quick_replies.map(x=>x.title),['Багц үзэх','Жишээ үзэх','Захиалга өгөх']);
-  const catalog=messengerFlow('Багц хэд вэ').cards.map(c=>{assert.equal(c.attachment.payload.elements.length,1);return c.attachment.payload.elements[0]});
+  const catalog=messengerFlow('Багц хэд вэ').message.attachment.payload.elements;
   assert.equal(catalog.length,3);
   assert.match(catalog[2].title,/79,900/);
   assert.equal(catalog[2].buttons[0].payload,'BUY_MUSEUM');

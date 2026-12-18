@@ -26,22 +26,6 @@ async function graphSend(env,id,message){
   if(message.attachment && response.status===400 && code===100 && !subcode) return false;
   throw Error("Messenger HTTP "+response.status);
 }
-async function sendCatalog(env,storage,state,event,cards,fallback){
-  if(state.catalog?.key!==event.key) state.catalog={key:event.key,next:0};
-  for(let i=state.catalog.next;i<cards.length;i++){
-    let accepted=false;
-    try{accepted=await graphSend(env,event.id,cards[i]);}
-    catch(e){console.warn(JSON.stringify({stage:"catalog-card",exception:errorType(e)}));}
-    if(!accepted){
-      await graphSend(env,event.id,fallback);
-      state.catalog.next=cards.length;
-      await storage.put("state",state);
-      return;
-    }
-    state.catalog.next=i+1;
-    await storage.put("state",state);
-  }
-}
 async function send(env,id,text,menu=true,input){
   const attachment=env.MESSENGER_CARDS_ENABLED==="true" && input ? messengerCard(input) : null;
   if(attachment && await graphSend(env,id,{attachment})) return;
@@ -198,8 +182,6 @@ export class BotSession {
             try{accepted=await graphSend(this.env,d.id,welcomeButtons());}
             catch(e){if(e?.message!=="Messenger HTTP 400") throw e;}
             if(!accepted) await graphSend(this.env,d.id,result.message);
-          }else if(result.cards){
-            await sendCatalog(this.env,this.storage,s,d,result.cards,result.fallback);
           }else if(!await graphSend(this.env,d.id,result.message)) await graphSend(this.env,d.id,result.fallback);
           s.flow=result.flow;
         }

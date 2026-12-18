@@ -27,10 +27,7 @@ export const welcomeButtons=()=>({attachment:{type:'template',payload:{
 const choose=()=>text('Ямар багц захиалах вэ?',plans.map(p=>quick(p.label,'BUY_'+p.id)));
 const gift=()=>text('Хэнд зориулсан бэ?',gifts);
 const carousel=(items,buttons)=>({attachment:{type:'template',payload:{template_type:'generic',image_aspect_ratio:'horizontal',elements:items.map(p=>({title:p.label+' · '+p.price,subtitle:p.sub,image_url:assets+p.image+'.jpg',buttons:buttons(p)}))}}});
-export const catalogCards=()=>plans.map((plan,index)=>({
-  ...carousel([plan],p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]),
-  ...(index===plans.length-1?{quick_replies:menu}:{})
-}));
+const catalog=()=>carousel(plans,p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]);
 const example=p=>carousel([p],p=>[web('Жишээг нээх',p.demo),post('Захиалах','BUY_'+p.id)]);
 const checkout=p=>({attachment:{type:'template',payload:{template_type:'button',text:'Баярлалаа ❤️ '+p.label+' сонголоо. Сайт дээр зураг, захидлаа оруулаад үргэлжлүүлээрэй. Асуудал гарвал энд бичээрэй.',buttons:[web('Сайтаар захиалах',url)]}}});
 const tid=(t,id)=>t===id.toLowerCase();
@@ -53,7 +50,7 @@ export function messengerFlow(input,previous,now=Date.now()){
   if(intent(t)==='human') return null;
   if(/захиал|^order$|zahial/.test(t)) return out(choose(),next('package'));
   if(/жишээ|үзэх|^demo$|uzeh/.test(t)&&!/^багц үзэх$/.test(t)) return out(text('Цахим цомог, 3D бэлгийн ажилладаг жишээг эндээс үзээрэй: '+url,menu));
-  if(/үнэ|хэд вэ|хэдэн төгрөг|^багц$|^багц үзэх$|^price$/.test(t)||intent(t)==='price') return {...out(null,state,text('Цахим цомог 7,900₮ · 3D цэцэрлэг 39,900₮-өөс · 3D музей 79,900₮. '+url,menu)),cards:catalogCards()};
+  if(/үнэ|хэд вэ|хэдэн төгрөг|^багц$|^багц үзэх$|^price$/.test(t)||intent(t)==='price') return out(catalog(),state,text('Цахим цомог 7,900₮ · 3D цэцэрлэг 39,900₮-өөс · 3D музей 79,900₮. '+url,menu));
   const direct=plans.find(p=>({album:'ALBUM',garden:'GARDEN',museum:'MUSEUM'})[intent(t)]===p.id);
   if(direct) return out(carousel([direct],p=>[post('Энэ багцыг захиалах','BUY_'+p.id),post('Жишээ үзэх','DEMO_'+p.id)]),state,text(reply(input),menu));
   if(intent(t)==='hello') return out(welcome(),null);
