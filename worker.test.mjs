@@ -30,3 +30,21 @@ test('session pausing, retry suppression and reopening',async()=>{
     await event('5','үнэ');assert.equal(calls.length,6);
   }finally{globalThis.fetch=orig}
 });
+test('signed timestamp formats reach only the intended Page session',async()=>{
+  const now=Date.now(), key='example-secret';
+  const events=[
+    {sender:{id:'987'},timestamp:now,message:{mid:'number',text:'Үнэ?'}},
+    {sender:{id:'987'},timestamp:String(Math.floor(now/1000)),message:{mid:'seconds',text:'Демо'}},
+    {sender:{id:'987'},timestamp:String(now),message:{mid:'string',text:'Хайрын музей'}},
+    {sender:{id:'987'},timestamp:now-24*3600e3,message:{mid:'expired',text:'Үнэ?'}},
+    {sender:{id:'987'},timestamp:now,message:{mid:'echo',text:'Үнэ?',is_echo:true}},
+  ];
+  const body=JSON.stringify({object:'page',entry:[{id:'111',messaging:events},{id:'222',messaging:events}]});
+  const secret=await crypto.subtle.importKey('raw',new TextEncoder().encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const signature=Buffer.from(await crypto.subtle.sign('HMAC',secret,new TextEncoder().encode(body))).toString('hex');
+  const captured=[];
+  const env={META_PAGE_ID:'111',META_APP_SECRET:key,SESSIONS:{idFromName:n=>n,get:n=>({fetch:async(u,r)=>{captured.push([n,JSON.parse(r.body).key]);return new Response('ok')}})}};
+  const res=await worker.fetch(new Request('https://example.test/webhook',{method:'POST',body,headers:{'X-Hub-Signature-256':'sha256='+signature}}),env);
+  assert.equal(res.status,200);
+  assert.deepEqual(captured,[['messenger:987','number'],['messenger:987','seconds'],['messenger:987','string']]);
+});

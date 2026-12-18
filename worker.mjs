@@ -12,7 +12,7 @@ async function send(env,id,text,menu=true){
   if(!/^v[0-9]+\.[0-9]+$/.test(version||"") || !env.META_PAGE_ACCESS_TOKEN || !env.META_PAGE_ID) throw Error("Configuration missing");
   const response=await fetch("https://graph.facebook.com/"+version+"/"+encodeURIComponent(env.META_PAGE_ID)+"/messages",{
     method:"POST",headers:{"Authorization":"Bearer "+env.META_PAGE_ACCESS_TOKEN,"Content-Type":"application/json"},
-    body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message:{text,...(menu ? {quick_replies:MENU.map(x=>({content_type:"text",...x}))} : {})}})});
+    signal:AbortSignal.timeout(5000),body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message:{text,...(menu ? {quick_replies:MENU.map(x=>({content_type:"text",...x}))} : {})}})});
   if(!response.ok) throw Error("Messenger HTTP "+response.status);
 }
 export default {async fetch(request,env,ctx){
@@ -53,7 +53,8 @@ export default {async fetch(request,env,ctx){
       const input=m.postback?.payload||m.message?.quick_reply?.payload||m.message?.text;
       if(!input) continue;
       const mid=m.message?.mid||m.postback?.mid;
-      if(typeof input!=="string" || !mid || seen.has(mid) || !Number.isSafeInteger(m.timestamp) || Date.now()-m.timestamp>23*3600e3 || m.timestamp>Date.now()+300e3) continue;
+      const ts=messageTime(m.timestamp);
+      if(typeof input!=="string" || !mid || seen.has(mid) || !ts || Date.now()-ts>23*3600e3 || ts>Date.now()+300e3) continue;
       seen.add(mid);
       try{await session(env,"messenger:"+m.sender.id,{action:"message",id:String(m.sender.id),key:mid,input:input.slice(0,1000)})}
       catch{console.error("Messenger delivery failed");return json({ok:false},502)}
@@ -63,6 +64,10 @@ export default {async fetch(request,env,ctx){
 }};
 
 
+function messageTime(value) {
+  const ts=typeof value==="string" && /^\d{10,13}$/.test(value) ? Number(value) : value;
+  return Number.isSafeInteger(ts) ? (ts<1e12 ? ts*1000 : ts) : 0;
+}
 async function session(env,key,body){
   const r=await env.SESSIONS.get(env.SESSIONS.idFromName(key)).fetch("https://internal/action",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});

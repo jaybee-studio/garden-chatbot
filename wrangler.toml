@@ -1,6 +1,7 @@
 name = "garden-chatbot"
 main = "worker.mjs"
 compatibility_date = "2026-12-01"
+keep_vars = true
 
 [vars]
 COMMENTS_ENABLED = "false"
