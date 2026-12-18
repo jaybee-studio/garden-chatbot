@@ -11,7 +11,10 @@ async function signed(body,signature,secret){
 }
 async function graphSend(env,id,message){
   const version=env.META_GRAPH_VERSION;
-  if(!/^v[0-9]+\.[0-9]+$/.test(version||"") || !env.META_PAGE_ACCESS_TOKEN || !env.META_PAGE_ID) throw Error("Configuration missing");
+  if(!/^v[0-9]+\.[0-9]+$/.test(version||"") || !env.META_PAGE_ACCESS_TOKEN || !env.META_PAGE_ID) {
+    console.error(JSON.stringify({stage:"graph-configuration",version:typeof version==="string",token:Boolean(env.META_PAGE_ACCESS_TOKEN),page:Boolean(env.META_PAGE_ID)}));
+    throw Error("Configuration missing");
+  }
   const response=await fetch("https://graph.facebook.com/"+version+"/"+encodeURIComponent(env.META_PAGE_ID)+"/messages",{
     method:"POST",headers:{"Authorization":"Bearer "+env.META_PAGE_ACCESS_TOKEN,"Content-Type":"application/json"},
     signal:AbortSignal.timeout(5000),body:JSON.stringify({recipient:{id},messaging_type:"RESPONSE",message})});
@@ -71,7 +74,7 @@ export default {async fetch(request,env,ctx){
       if(typeof input!=="string" || !mid || seen.has(mid) || !ts || Date.now()-ts>23*3600e3 || ts>Date.now()+300e3) continue;
       seen.add(mid);
       try{await session(env,"messenger:"+m.sender.id,{action:"message",id:String(m.sender.id),key:mid,input:input.slice(0,1000)})}
-      catch{console.error("Messenger delivery failed");return json({ok:false},502)}
+      catch(e){console.error(JSON.stringify({stage:"messenger-delivery",exception:errorType(e)}));return json({ok:false},502)}
     }
   }
   return new Response("EVENT_RECEIVED");
@@ -82,10 +85,19 @@ function messageTime(value) {
   const ts=typeof value==="string" && /^\d{10,13}$/.test(value) ? Number(value) : value;
   return Number.isSafeInteger(ts) ? (ts<1e12 ? ts*1000 : ts) : 0;
 }
+function errorType(e){
+  return ["TypeError","RangeError","AbortError","TimeoutError","DataCloneError","Error","DOMException"].includes(e?.name) ? e.name : "unknown";
+}
 async function session(env,key,body){
+  console.info("session dispatch");
   const r=await env.SESSIONS.get(env.SESSIONS.idFromName(key)).fetch("https://internal/action",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  if(!r.ok) throw Error("Bot action failed");
+  if(!r.ok) {
+    const signal=await r.json().catch(()=>null);
+    const stage=["storage-read","alarm","delivery","storage-write","parse"].includes(signal?.stage) ? signal.stage : "unknown";
+    console.error(JSON.stringify({stage:"session-response",status:r.status,failedAt:stage,exception:errorType({name:signal?.exception})}));
+    throw Error("Bot action failed");
+  }
 }
 async function telegram(env,method,data){
   const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_TOKEN+"/"+method,{
@@ -103,14 +115,17 @@ async function postComment(env,id,message){
 export class BotSession {
   constructor(state,env){this.storage=state.storage;this.env=env;this.queue=Promise.resolve()}
   async fetch(req){
-    const data=await req.json();
-    const work=this.queue.then(()=>this.run(data));
+    let data;try{data=await req.json()}catch(e){return json({ok:false,stage:"parse",exception:errorType(e)},400)}
+    let stage="storage-read";
+    const track=s=>{stage=s};
+    const work=this.queue.then(()=>this.run(data,track));
     this.queue=work.catch(()=>{});
-    try{await work;return json({ok:true})}catch{return json({ok:false},502)}
+    try{await work;return json({ok:true})}catch(e){return json({ok:false,stage,exception:errorType(e)},502)}
   }
   async alarm(){await this.storage.deleteAll()}
-  async run(d){
+  async run(d,track=()=>{}){
     const s=await this.storage.get("state")||{seen:[],ticket:null};
+    track("alarm");
     await this.storage.setAlarm(Date.now()+30*86400e3);
     if(d.action==="take"||d.action==="done"){
       const matches=s.ticket===d.ticket;
@@ -130,6 +145,7 @@ export class BotSession {
       return;
     }
     if(d.action!=="message"||s.seen.includes(d.key)) return;
+    track("delivery");
     if(!s.ticket){
       if(intent(d.input)==="human"){
         if(!this.env.TELEGRAM_TOKEN || !this.env.TELEGRAM_CHAT_ID || !this.env.TELEGRAM_OPERATORS || this.env.HANDOFF_ENABLED!=="true") {
@@ -158,6 +174,7 @@ export class BotSession {
         }
       }else await send(this.env,d.id,reply(d.input),true,d.input);
     }
+    track("storage-write");
     s.seen=[...s.seen,d.key].slice(-256);await this.storage.put("state",s);
   }
 }
