@@ -1,4 +1,5 @@
 import { intent, SITE } from './answers.mjs';
+import { packageCatalog } from './messenger-flow.mjs';
 
 const ASSET_HOST = 'https://garden-chatbot.jakj8334.workers.dev/cards/';
 const packages = SITE + '#packages';
@@ -13,9 +14,7 @@ export function messengerCard(input) {
   const museum = card('Хайрын музей · 79,900₮','Дурсамжийн 3D үзэсгэлэнгийн танилцуулга зураг.', 'museum',[browse]);
   let elements;
   switch (intent(input)) {
-    case 'price':
-      elements = [card('Багц, үнэ','Цахим цомог 7,900₮ · 3D бэлэг 39,900₮-өөс','price',[link('Бүх багцыг харьцуулах',packages)]), garden, museum,
-      card('Мөнхийн цэцэрлэг · 149,900₮','Дэлгэрэнгүй нөхцөл, жишээг сайтаас үзээрэй.',null,[browse])]; break;
+    case 'price': return packageCatalog().attachment;
     case 'garden': elements = [garden]; break;
     case 'museum': elements = [museum]; break;
     case 'demo':

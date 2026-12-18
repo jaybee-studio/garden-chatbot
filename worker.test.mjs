@@ -65,7 +65,10 @@ test('card assets are present and package tiles link only to Dursamj',async()=>{
     assert.equal(rich.payload.template_type,'generic');
     for(const item of rich.payload.elements){
       assert.ok(item.title.length<=80 && item.subtitle.length<=80);
-      for(const button of item.buttons)assert.equal(new URL(button.url).origin,'https://dursamj.online');
+      for(const button of item.buttons) {
+        if(button.type==='web_url') assert.equal(new URL(button.url).origin,'https://dursamj.online');
+        else assert.match(button.payload,/^(BUY|DEMO)_(ALBUM|GARDEN|MUSEUM|PREMIUM)$/);
+      }
       if(item.image_url)await access(new URL('.'+new URL(item.image_url).pathname, new URL('./public/',import.meta.url)));
     }
   }
@@ -87,8 +90,8 @@ test('custom Messenger route produces cards or falls back to text on rejected ca
     const env={META_GRAPH_VERSION:'v26.0',META_PAGE_ACCESS_TOKEN:'mock',META_PAGE_ID:'123',MESSENGER_CARDS_ENABLED:'true'};
     const s=new BotSession({storage:{get:k=>mem.get(k),put:(k,v)=>mem.set(k,v),setAlarm:()=>{}}},env);
     await s.run({action:'message',id:'99',key:'1',input:'Багц хэд вэ'});
-    assert.equal(sent[0].attachment.payload.elements.length,3);
-    assert.match(sent[1].text,/39,900₮/);
+    assert.equal(sent[0].attachment.payload.elements.length,4);
+    assert.match(sent[1].text,/39,900₮[\s\S]*149,900₮/);
     await s.run({action:'message',id:'99',key:'2',input:'Hi'});
     assert.equal(sent[2].attachment.type,'image');
     assert.match(sent[2].attachment.payload.url,/welcome-cover\.jpg$/);
@@ -100,28 +103,28 @@ test('custom Messenger route produces cards or falls back to text on rejected ca
     await s.run({action:'message',id:'99',key:'2',input:'Hi'});
     assert.equal(sent.length,4);
     await s.run({action:'message',id:'99',key:'price',input:'PRICE'});
-    assert.deepEqual(sent[4].attachment.payload.elements.map(x=>x.title.split(' · ')[0]),['Цахим цомог','3D цэцэрлэг','3D музей']);
+    assert.deepEqual(sent[4].attachment.payload.elements.map(x=>x.title.split(' · ')[0]),['Бидний түүх','Нандин дурсамж','Хайрын музей','Мөнхийн цэцэрлэг']);
     assert.equal(sent.length,5);
     await s.run({action:'message',id:'99',key:'3',input:'санал хүсэлт'});
     assert.match(sent[5].attachment.payload.elements[0].title,/Тусламж/);
   } finally {globalThis.fetch=orig;}
 });
 
-test('three choices, three package cards and two-step order',async()=>{
+test('three welcome choices, four package cards and two-step order',async()=>{
   const {messengerFlow,persistentMenu}=await import('./messenger-flow.mjs');
   assert.deepEqual(messengerFlow('Hi').message.quick_replies.map(x=>x.title),['Багц үзэх','Жишээ үзэх','Захиалга өгөх']);
   const catalog=messengerFlow('Багц хэд вэ').message.attachment.payload.elements;
-  assert.equal(catalog.length,3);
+  assert.equal(catalog.length,4);
   assert.match(catalog[2].title,/79,900/);
   assert.equal(catalog[2].buttons[0].payload,'BUY_MUSEUM');
   const step1=messengerFlow('Захиалах');
-  assert.equal(step1.message.quick_replies.length,3);
+  assert.equal(step1.message.quick_replies.length,4);
   const step2=messengerFlow('BUY_MUSEUM',step1.flow);
   assert.equal(step2.message.quick_replies.length,4);
   assert.equal(step2.flow.plan,'MUSEUM');
   const end=messengerFlow('GIFT_BIRTHDAY',step2.flow);
   assert.equal(end.flow,null);
-  assert.match(end.message.attachment.payload.text,/3D музей сонголоо/);
+  assert.match(end.message.attachment.payload.text,/Хайрын музей сонголоо/);
   assert.equal(end.message.attachment.payload.buttons[0].title,'Сайтаар захиалах');
   assert.equal(end.message.attachment.payload.buttons[0].url,'https://dursamj.online/#packages');
   assert.ok(!JSON.stringify(end.flow).includes('BIRTHDAY'));
@@ -151,3 +154,41 @@ test('welcome still sends greeting and choices when media uploads fail',async()=
     assert.equal(sent[2].quick_replies.length,3);
   }finally{globalThis.fetch=orig;}
 });
+
+
+test('all four exact assets, example buttons and two-step paths are wired',async()=>{
+  const {messengerFlow}=await import('./messenger-flow.mjs');
+  const {readFile}=await import('node:fs/promises');
+  const {createHash}=await import('node:crypto');
+  const catalog=messengerFlow('PRICE').message.attachment.payload;
+  assert.equal(catalog.image_aspect_ratio,'horizontal');
+  const files=Object.entries(PACKAGE_IMAGE_SHA256);
+  const order=messengerFlow('ORDER');
+  assert.deepEqual(order.message.quick_replies.map(x=>x.payload), files.map(([id])=>'BUY_'+id.toUpperCase()));
+  for (const [i,[id,sha]] of files.entries()){
+    const card=catalog.elements[i], suffix=id.toUpperCase();
+    assert.match(card.image_url,new RegExp('/cards/package-'+id+'[.]png$'));
+    assert.equal(new URL(card.image_url).origin,'https://garden-chatbot.jakj8334.workers.dev');
+    const bytes=await readFile(new URL('./public'+new URL(card.image_url).pathname,import.meta.url));
+    assert.equal(bytes.readUInt32BE(16),1200);
+    assert.equal(bytes.readUInt32BE(20),628);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),sha);
+    assert.deepEqual(card.buttons.map(x=>x.payload),['BUY_'+suffix,'DEMO_'+suffix]);
+    const gift=messengerFlow(card.buttons[0].payload,order.flow);
+    assert.equal(gift.flow.plan,suffix);
+    assert.ok(messengerFlow('GIFT_OTHER',gift.flow).message.attachment.payload.text.includes(card.title.split(' · ')[0]));
+    const example=messengerFlow(card.buttons[1].payload).message.attachment.payload.elements[0];
+    assert.equal(example.image_url,card.image_url);
+    assert.equal(new URL(example.buttons[0].url).origin,'https://dursamj.online');
+    assert.equal(example.buttons[1].payload,'BUY_'+suffix);
+  }
+  assert.equal(messengerFlow('Мөнхийн цэцэрлэг').message.attachment.payload.elements[0].title,'Мөнхийн цэцэрлэг · 149,900₮');
+  assert.equal(messengerFlow('3D музей',order.flow).flow.plan,'MUSEUM');
+});
+
+const PACKAGE_IMAGE_SHA256 = {
+  "album": "221fc3f13d7264da27da7f16608514f5f03e87637ef3db0ba21fe46e539a8268",
+  "garden": "c8fd4afe7eff44f5767414021e1e93b9fbcc262c589331aaec9abcbe45d0fd3a",
+  "museum": "98964143a406c1f1b334df020b69be3b086086695629f285dbe6e287af769009",
+  "premium": "ffe6aa9310e0f095fe2094c8472cc616c1c30d2ce0889858ab31b9affbea4c5e"
+};
