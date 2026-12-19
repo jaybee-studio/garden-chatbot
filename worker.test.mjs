@@ -192,3 +192,35 @@ const PACKAGE_IMAGE_SHA256 = {
   "museum": "98964143a406c1f1b334df020b69be3b086086695629f285dbe6e287af769009",
   "premium": "ffe6aa9310e0f095fe2094c8472cc616c1c30d2ce0889858ab31b9affbea4c5e"
 };
+
+
+test('promo and greeting keywords all send cover followed by the same three vertical choices',async()=>{
+  const orig=globalThis.fetch, sent=[], mem=new Map();
+  globalThis.fetch=async(_url,o)=>{
+    sent.push(JSON.parse(o.body).message);
+    return Response.json({message_id:'mock'});
+  };
+  try {
+    const env={META_GRAPH_VERSION:'v26.0',META_PAGE_ACCESS_TOKEN:'mock',META_PAGE_ID:'123',MESSENGER_CARDS_ENABLED:'true'};
+    const s=new BotSession({storage:{get:k=>mem.get(k),put:(k,v)=>mem.set(k,structuredClone(v)),setAlarm:()=>{}}},env);
+    const greet=['Дурсамж','«ДУРСАМЖ»!','dursamj','Hi','Сайн уу','Сайн байна уу','сну','SNU','GET_STARTED'];
+    for (const [i,input] of greet.entries()){
+      const from=sent.length;
+      const event={action:'message',id:'99',key:'greeting-'+i,input};
+      await s.run(event);
+      assert.equal(sent.length,from+2,input);
+      assert.equal(sent[from].attachment.type,'image',input);
+      assert.match(sent[from].attachment.payload.url,/welcome-cover[.]jpg$/,input);
+      const menu=sent[from+1].attachment.payload;
+      assert.equal(menu.template_type,'button',input);
+      assert.match(menu.text,/тавтай морил/,input);
+      assert.deepEqual(menu.buttons.map(x=>[x.title,x.payload]),[
+        ['Багц үзэх','PRICE'],['Жишээ үзэх','DEMO'],['Захиалга өгөх','ORDER']
+      ],input);
+      await s.run(event);
+      assert.equal(sent.length,from+2,input+' duplicate');
+    }
+    await s.run({action:'message',id:'99',key:'catalog-after-keyword',input:'PRICE'});
+    assert.equal(sent.at(-1).attachment.payload.elements.length,4);
+  } finally {globalThis.fetch=orig;}
+});

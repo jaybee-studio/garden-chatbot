@@ -21,7 +21,7 @@ export function intent(input) {
   if (/багц/.test(t)) return "price";
   if (/зураг|захидал|хөгжим|нууцлал|\b(zurag)\b/.test(t)) return "photos";
   if (/баярлалаа|thanks/.test(t)) return "thanks";
-  if (/^get_started$|^сайн(?:[ .!?,]|$)|^(hi|hey|hello|sain uu|sain baina uu|snu)[!?. ]*$/.test(t)) return "hello";
+  if (/^get_started$|^сайн(?:[ .!?,]|$)|^(hi|hey|hello|sain uu|sain baina uu|snu|сну|дурсамж|dursamj)$/.test(t.replace(/^[«»“”"!?,.… ]+|[«»“”"!?,.… ]+$/g, ""))) return "hello";
   return "unknown";
 }
 export function reply(input) {
